@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Damath - Grade 7 Integer Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --board-dark: #064e3b; 
+            --board-light: #f1f5f9;
+        }
+        .game-container {
+            display: grid;
+            grid-template-columns: 240px 1fr 240px;
+            gap: 24px;
+            align-items: start;
+            width: 100%;
+            max-width: 1300px;
+        }
+        .checker-board {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            grid-template-rows: repeat(8, 1fr);
+            aspect-ratio: 1 / 1;
+            width: 100%;
+            border: 10px solid #334155;
+            user-select: none;
+            background-color: #334155;
+            box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.5);
+            transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .board-rotated {
+            transform: rotate(180deg);
+        }
+
+        .square {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+        .square.dark { background-color: var(--board-dark); }
+        .square.light { background-color: var(--board-light); }
+        
+        .operator {
+            position: absolute;
+            pointer-events: none;
+            font-size: clamp(1.2rem, 3.5vw, 2.5rem);
+            font-weight: 900;
+            color: rgba(6, 78, 59, 0.4); 
+            text-shadow: 1px 1px 0px rgba(255,255,255,0.3);
+            z-index: 5;
+            transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .board-rotated .operator {
+            transform: rotate(180deg);
+        }
+
+        .piece {
+            width: 80%;
+            height: 80%;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            z-index: 10;
+            transition: all 0.2s ease, transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+            font-weight: 800;
+            font-size: clamp(0.8rem, 2vw, 1.2rem);
+            color: white;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            border: 3px solid rgba(255,255,255,0.2);
+        }
+        .piece.blue { background: radial-gradient(circle at 30% 30%, #3b82f6, #1e3a8a); }
+        .piece.red { background: radial-gradient(circle at 30% 30%, #ef4444, #7f1d1d); }
+        
+        .underline-val {
+            text-decoration: underline;
+            text-underline-offset: 4px;
+            text-decoration-thickness: 2px;
+        }
+
+        .board-rotated .piece {
+            transform: rotate(180deg);
+        }
+
+        .piece.selected {
+            transform: scale(1.1);
+            border-color: #fbbf24;
+            box-shadow: 0 0 15px #fbbf24;
+            z-index: 30;
+        }
+        .board-rotated .piece.selected {
+            transform: rotate(180deg) scale(1.1);
+        }
+
+        .piece.dama::after {
+            content: 'D';
+            position: absolute;
+            top: -5px;
+            right: -5px;
+            background: #fbbf24;
+            color: #000;
+            border-radius: 50%;
+            width: 22px;
+            height: 22px;
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 2px solid white;
+            font-weight: 900;
+        }
+
+        .valid-move::after {
+            content: '';
+            width: 30%;
+            height: 30%;
+            background-color: #22c55e;
+            border-radius: 50%;
+            opacity: 0.7;
+        }
+
+        .score-box {
+            transition: all 0.3s ease;
+            border: 4px solid transparent;
+        }
+        .active-turn {
+            transform: scale(1.02);
+            border-color: #fbbf24;
+            box-shadow: 0 0 20px rgba(251, 191, 36, 0.3);
+        }
+        .history-list {
+            height: 200px;
+            overflow-y: auto;
+            scrollbar-width: thin;
+            scrollbar-color: #334155 transparent;
+        }
+        .history-item {
+            font-family: monospace;
+            padding: 4px 8px;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+            font-size: 0.75rem;
+        }
+        .penalty-input {
+            background: #1e293b;
+            border: 1px solid #334155;
+            color: white;
+            text-align: center;
+            width: 60px;
+            font-family: monospace;
+            border-radius: 8px;
+            padding: 4px;
+        }
+
+        /* Winner Modal */
+        #winner-modal {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.85);
+            z-index: 100;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(8px);
+        }
+        #winner-modal.show {
+            display: flex;
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col items-center p-4">
+
+    <!-- Winner Modal -->
+    <div id="winner-modal">
+        <div class="bg-slate-800 p-10 rounded-3xl border-4 border-yellow-500 shadow-2xl text-center max-w-md w-full">
+            <h2 class="text-5xl font-black italic mb-2">GAME OVER</h2>
+            <p class="text-slate-400 uppercase tracking-widest text-xs mb-6">No more moves possible</p>
+            
+            <div id="winner-display" class="mb-8">
+                <div id="winner-name" class="text-4xl font-bold mb-2">PLAYER WINS!</div>
+                <div id="winner-final-score" class="text-2xl font-mono text-yellow-500">Score: 0</div>
+            </div>
+
+            <button onclick="handleReset(); closeModal();" class="w-full py-4 bg-yellow-500 hover:bg-yellow-400 text-black font-black uppercase rounded-2xl transition-all shadow-lg">Play Again</button>
+        </div>
+    </div>
+
+    <div class="max-w-7xl w-full flex flex-col items-center">
+        <header class="text-center mb-8">
+            <h1 class="text-6xl font-black italic tracking-tighter">DA<span class="text-blue-500">MATH</span></h1>
+            <div class="flex items-center justify-center gap-2 mt-2">
+                <span class="h-px w-8 bg-slate-700"></span>
+                <p class="text-slate-400 uppercase text-[10px] tracking-[0.4em] font-bold">Grade 7 Integer Edition</p>
+                <span class="h-px w-8 bg-slate-700"></span>
+            </div>
+        </header>
+
+        <div class="game-container">
+            <!-- Left Sidebar (Blue) -->
+            <div class="score-sidebar flex flex-col gap-4">
+                <div id="player-blue" class="score-box bg-slate-800 p-6 rounded-3xl flex flex-col items-center text-center">
+                    <div class="text-[10px] uppercase font-black text-blue-400 mb-1">Blue Player</div>
+                    <div class="text-4xl font-mono font-black" id="score-blue">0</div>
+                    
+                    <div class="w-full mt-4 flex flex-col gap-2">
+                        <div class="text-[9px] font-bold uppercase text-slate-500 text-left px-2 border-b border-slate-700 pb-1">Capture Log</div>
+                        <div id="history-blue" class="history-list text-left text-blue-300"></div>
+                    </div>
+
+                    <div class="mt-4 h-12 flex items-center justify-center w-full">
+                        <button id="btn-done-blue" onclick="manualEndTurn()" class="hidden w-full bg-blue-600 hover:bg-blue-500 text-white py-2 rounded-xl text-xs font-black uppercase transition-all shadow-lg">End Turn</button>
+                    </div>
+                </div>
+
+                <div class="bg-slate-800/50 p-4 rounded-2xl border border-blue-500/20 flex flex-col items-center gap-3">
+                    <span class="text-[9px] font-black uppercase tracking-widest text-slate-400">Penalty Controls</span>
+                    <div class="flex items-center gap-2">
+                        <input type="number" id="penalty-amt-blue" value="1" class="penalty-input">
+                        <button onclick="applyPenalty('blue')" class="px-3 py-2 bg-red-600 hover:bg-red-500 text-[10px] font-black uppercase rounded-lg transition-all">Apply</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Main Board -->
+            <div class="flex flex-col items-center gap-6">
+                <div id="board" class="checker-board rounded-xl overflow-hidden"></div>
+                <div class="w-full bg-black/40 border border-white/10 rounded-2xl p-4 min-h-[80px] flex flex-col items-center justify-center shadow-inner">
+                    <span class="text-[10px] uppercase font-black text-slate-500 mb-2 tracking-[0.2em]">Calculation Path</span>
+                    <div id="last-op" class="text-blue-400 font-mono text-xl font-bold text-center italic opacity-60">Ready for turn...</div>
+                </div>
+            </div>
+
+            <!-- Right Sidebar (Red) -->
+            <div class="score-sidebar flex flex-col gap-4">
+                <div id="player-red" class="score-box bg-slate-800 p-6 rounded-3xl flex flex-col items-center text-center">
+                    <div class="text-[10px] uppercase font-black text-red-400 mb-1">Red Player</div>
+                    <div class="text-4xl font-mono font-black" id="score-red">0</div>
+
+                    <div class="w-full mt-4 flex flex-col gap-2">
+                        <div class="text-[9px] font-bold uppercase text-slate-500 text-left px-2 border-b border-slate-700 pb-1">Capture Log</div>
+                        <div id="history-red" class="history-list text-left text-red-300"></div>
+                    </div>
+
+                    <div class="mt-4 h-12 flex items-center justify-center w-full">
+                        <button id="btn-done-red" onclick="manualEndTurn()" class="hidden w-full bg-red-600 hover:bg-red-500 text-white py-2 rounded-xl text-xs font-black uppercase transition-all shadow-lg">End Turn</button>
+                    </div>
+                </div>
+
+                <div class="bg-slate-800/50 p-4 rounded-2xl border border-red-500/20 flex flex-col items-center gap-3">
+                    <span class="text-[9px] font-black uppercase tracking-widest text-slate-400">Penalty Controls</span>
+                    <div class="flex items-center gap-2">
+                        <input type="number" id="penalty-amt-red" value="1" class="penalty-input">
+                        <button onclick="applyPenalty('red')" class="px-3 py-2 bg-red-600 hover:bg-red-500 text-[10px] font-black uppercase rounded-lg transition-all">Apply</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-8 flex flex-wrap justify-center gap-4">
+            <button onclick="rotateBoard()" class="px-8 py-3 bg-blue-600/20 hover:bg-blue-600 text-blue-400 hover:text-white rounded-2xl text-xs font-black transition-all border border-blue-500/30 flex items-center gap-2">ROTATE BOARD</button>
+            <button id="reset-btn" onclick="handleReset()" class="px-8 py-3 bg-slate-800 hover:bg-red-900/40 text-slate-300 hover:text-white rounded-2xl text-xs font-black transition-all border border-slate-700">RESET MATCH (3)</button>
+        </div>
+    </div>
+
+    <script>
+        const boardOps = [
+            ['×', null, '÷', null, '-', null, '+', null], 
+            [null, '÷', null, '×', null, '+', null, '-'], 
+            ['-', null, '+', null, '×', null, '÷', null], 
+            [null, '+', null, '-', null, '÷', null, '×'], 
+            ['×', null, '÷', null, '-', null, '+', null], 
+            [null, '÷', null, '×', null, '+', null, '-'], 
+            ['-', null, '+', null, '×', null, '÷', null], 
+            [null, '+', null, '-', null, '÷', null, '×']  
+        ];
+
+        let resetCounter = 3;
+        let resetTimer = null;
+
+        let state = {
+            board: [], 
+            turn: 'blue', 
+            selected: null,
+            validMoves: [],
+            scores: { blue: 0, red: 0 },
+            history: { blue: [], red: [] },
+            pendingTurnCaptures: [], 
+            lastFinishedEquation: "",
+            currentTurnEquation: "",
+            currentTurnTotal: 0,
+            moveCompleted: false,
+            canContinueJumping: false,
+            isRotated: false,
+            gameOver: false
+        };
+
+        function placePiece(color, value, x, y) {
+            state.board[7 - y][x] = { color, value, isDama: false };
+        }
+
+        function initBoard() {
+            state.board = Array(8).fill(null).map(() => Array(8).fill(null));
+
+            // BLUE CHIPS
+            placePiece('blue', -11, 1, 0);
+            placePiece('blue', 8, 3, 0);
+            placePiece('blue', -5, 5, 0);
+            placePiece('blue', 2, 7, 0);
+            placePiece('blue', 0, 0, 1);
+            placePiece('blue', -3, 2, 1);
+            placePiece('blue', 10, 4, 1);
+            placePiece('blue', -7, 6, 1);
+            placePiece('blue', -9, 1, 2);
+            placePiece('blue', 6, 3, 2);
+            placePiece('blue', -1, 5, 2);
+            placePiece('blue', 4, 7, 2);
+
+            // RED CHIPS
+            placePiece('red', -9, 6, 5);
+            placePiece('red', 6, 4, 5);
+            placePiece('red', -1, 2, 5);
+            placePiece('red', 4, 0, 5);
+            placePiece('red', 0, 7, 6);
+            placePiece('red', -3, 5, 6);
+            placePiece('red', 10, 3, 6);
+            placePiece('red', -7, 1, 6);
+            placePiece('red', -11, 6, 7);
+            placePiece('red', 8, 4, 7);
+            placePiece('red', -5, 2, 7);
+            placePiece('red', 2, 0, 7);
+
+            render();
+        }
+
+        function render() {
+            const boardEl = document.getElementById('board');
+            boardEl.innerHTML = '';
+
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const square = document.createElement('div');
+                    const isDark = (r + c) % 2 !== 0;
+                    square.className = `square ${isDark ? 'dark' : 'light'}`;
+                    
+                    const op = boardOps[r][c];
+                    if (op && !isDark) {
+                        const opEl = document.createElement('span');
+                        opEl.className = 'operator';
+                        opEl.innerText = op;
+                        square.appendChild(opEl);
+                    }
+
+                    const piece = state.board[r][c];
+                    if (piece) {
+                        const pieceEl = document.createElement('div');
+                        const underlineClass = (piece.value === 6 || piece.value === "6") ? 'underline-val' : '';
+                        pieceEl.className = `piece ${piece.color} ${piece.isDama ? 'dama' : ''} ${state.selected?.r === r && state.selected?.c === c ? 'selected' : ''} ${underlineClass}`;
+                        pieceEl.innerText = piece.value;
+                        pieceEl.onclick = (e) => { 
+                            e.stopPropagation(); 
+                            if(!state.gameOver) handlePieceClick(r, c); 
+                        };
+                        square.appendChild(pieceEl);
+                    }
+
+                    if (state.validMoves.some(m => m.r === r && m.c === c)) {
+                        square.classList.add('valid-move');
+                        square.onclick = () => handleMove(r, c);
+                    }
+
+                    boardEl.appendChild(square);
+                }
+            }
+
+            document.getElementById('score-blue').innerText = state.scores.blue.toFixed(2).replace(/\.00$/, '');
+            document.getElementById('score-red').innerText = state.scores.red.toFixed(2).replace(/\.00$/, '');
+            document.getElementById('player-blue').classList.toggle('active-turn', state.turn === 'blue');
+            document.getElementById('player-red').classList.toggle('active-turn', state.turn === 'red');
+            
+            document.getElementById('btn-done-blue').classList.toggle('hidden', state.turn !== 'blue' || !state.moveCompleted);
+            document.getElementById('btn-done-red').classList.toggle('hidden', state.turn !== 'red' || !state.moveCompleted);
+
+            ['blue', 'red'].forEach(color => {
+                const historyEl = document.getElementById(`history-${color}`);
+                historyEl.innerHTML = '';
+                state.history[color].forEach(item => {
+                    const div = document.createElement('div');
+                    div.className = 'history-item';
+                    div.innerText = item;
+                    historyEl.appendChild(div);
+                });
+                historyEl.scrollTop = historyEl.scrollHeight;
+            });
+
+            const statusEl = document.getElementById('last-op');
+            if (state.gameOver) {
+                statusEl.innerText = "Game Finished!";
+                statusEl.className = "text-red-500 font-mono text-xl font-bold text-center";
+            } else if (state.lastFinishedEquation) {
+                statusEl.innerText = state.lastFinishedEquation;
+                statusEl.className = "text-green-400 font-mono text-xl font-bold text-center";
+                statusEl.style.opacity = "1";
+            } else if (state.moveCompleted) {
+                statusEl.innerText = "Move Finished. Click 'End Turn'.";
+                statusEl.className = "text-yellow-400 font-mono text-xl font-bold text-center italic";
+                statusEl.style.opacity = "0.7";
+            } else {
+                statusEl.innerText = `${state.turn.charAt(0).toUpperCase() + state.turn.slice(1)} Player's Turn`;
+                statusEl.className = state.turn === 'blue' ? "text-blue-400 font-mono text-xl font-bold text-center" : "text-red-400 font-mono text-xl font-bold text-center";
+                statusEl.style.opacity = "0.8";
+            }
+        }
+
+        function handlePieceClick(r, c) {
+            const piece = state.board[r][c];
+            if (!piece || piece.color !== state.turn) return;
+
+            if (state.moveCompleted) {
+                if (state.canContinueJumping && state.selected.r === r && state.selected.c === c) {
+                    state.validMoves = getValidMoves(r, c, true);
+                } else {
+                    return;
+                }
+            } else {
+                if (state.selected && state.selected.r === r && state.selected.c === c) {
+                    state.selected = null;
+                    state.validMoves = [];
+                } else {
+                    state.selected = { r, c };
+                    state.validMoves = getValidMoves(r, c);
+                }
+            }
+            render();
+        }
+
+        function getValidMoves(r, c, jumpOnly = false) {
+            const piece = state.board[r][c];
+            if (!piece) return [];
+            const moves = [];
+            const allDirs = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+            const forwardDirs = piece.color === 'blue' ? [[-1, -1], [-1, 1]] : [[1, -1], [1, 1]];
+            const allowedNormalDirs = piece.isDama ? allDirs : forwardDirs;
+            const allowedCaptureDirs = allDirs;
+
+            allowedCaptureDirs.forEach(([dr, dc]) => {
+                let nr = r + dr, nc = c + dc;
+                let jr = r + dr * 2, jc = c + dc * 2;
+                
+                if (jr >= 0 && jr < 8 && jc >= 0 && jc < 8) {
+                    const neighbor = state.board[nr][nc];
+                    const target = state.board[jr][jc];
+                    if (neighbor && neighbor.color !== piece.color && !target) {
+                        moves.push({ r: jr, c: jc, captured: { r: nr, c: nc } });
+                    }
+                }
+            });
+
+            if (moves.length > 0) return moves;
+
+            if (!jumpOnly) {
+                allowedNormalDirs.forEach(([dr, dc]) => {
+                    let nr = r + dr, nc = c + dc;
+                    if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8 && !state.board[nr][nc]) {
+                        moves.push({ r: nr, c: nc });
+                    }
+                });
+            }
+            
+            return moves;
+        }
+
+        function handleMove(targetR, targetC) {
+            const move = state.validMoves.find(m => m.r === targetR && m.c === targetC);
+            if (!move) return;
+
+            const piece = state.board[state.selected.r][state.selected.c];
+            
+            if (move.captured) {
+                const captured = state.board[move.captured.r][move.captured.c];
+                const op = boardOps[targetR][targetC] || '+'; 
+                
+                let score = calculateScore(piece.value, captured.value, op);
+                let eq = `(${piece.value} ${op} ${captured.value})`;
+                
+                if (piece.isDama) { 
+                    score *= 2; 
+                    eq = `2 × ${eq}`; 
+                }
+                
+                const finalStr = `${eq} = ${score.toFixed(2).replace(/\.00$/, '')}`;
+                state.pendingTurnCaptures.push(finalStr);
+
+                state.currentTurnTotal += score;
+                state.currentTurnEquation += (state.currentTurnEquation ? " + " : "") + eq;
+                
+                state.board[move.captured.r][move.captured.c] = null;
+                state.board[targetR][targetC] = piece;
+                state.board[state.selected.r][state.selected.c] = null;
+                state.selected = { r: targetR, c: targetC };
+
+                const nextCaptures = getValidMoves(targetR, targetC, true);
+                state.canContinueJumping = nextCaptures.length > 0;
+                
+                state.validMoves = [];
+                state.moveCompleted = true;
+                
+                if (state.canContinueJumping) {
+                    state.validMoves = nextCaptures;
+                }
+            } else {
+                state.board[targetR][targetC] = piece;
+                state.board[state.selected.r][state.selected.c] = null;
+                state.selected = { r: targetR, c: targetC };
+                state.validMoves = [];
+                state.moveCompleted = true;
+                state.canContinueJumping = false;
+            }
+            state.lastFinishedEquation = ""; 
+            render();
+        }
+
+        function manualEndTurn() {
+            if (!state.moveCompleted) return;
+            
+            const piece = state.board[state.selected.r][state.selected.c];
+            if (piece && ((state.turn === 'blue' && state.selected.r === 0) || (state.turn === 'red' && state.selected.r === 7))) {
+                piece.isDama = true;
+            }
+
+            if (state.currentTurnEquation) {
+                state.lastFinishedEquation = `${state.currentTurnEquation} = ${state.currentTurnTotal.toFixed(2).replace(/\.00$/, '')}`;
+            } else {
+                state.lastFinishedEquation = "Simple move";
+            }
+
+            if (state.pendingTurnCaptures.length > 0) {
+                state.history[state.turn].push(...state.pendingTurnCaptures);
+            }
+
+            state.scores[state.turn] += state.currentTurnTotal;
+            
+            state.turn = state.turn === 'blue' ? 'red' : 'blue';
+            state.selected = null;
+            state.validMoves = [];
+            state.currentTurnEquation = "";
+            state.currentTurnTotal = 0;
+            state.pendingTurnCaptures = [];
+            state.moveCompleted = false;
+            state.canContinueJumping = false;
+
+            checkGameOver();
+            render();
+        }
+
+        function checkGameOver() {
+            let blueMoves = 0;
+            let redMoves = 0;
+
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const piece = state.board[r][c];
+                    if (piece) {
+                        const moves = getValidMoves(r, c);
+                        if (moves.length > 0) {
+                            if (piece.color === 'blue') blueMoves++;
+                            else redMoves++;
+                        }
+                    }
+                }
+            }
+
+            const currentPlayerMoves = (state.turn === 'blue' ? blueMoves : redMoves);
+            if (currentPlayerMoves === 0) {
+                state.gameOver = true;
+                declareWinner();
+            }
+        }
+
+        function declareWinner() {
+            const blueScore = state.scores.blue;
+            const redScore = state.scores.red;
+            let winnerColor = "TIE";
+            let winnerName = "IT'S A TIE!";
+            let winnerScore = blueScore;
+
+            if (blueScore > redScore) {
+                winnerColor = "BLUE";
+                winnerName = "BLUE PLAYER WINS!";
+                winnerScore = blueScore;
+            } else if (redScore > blueScore) {
+                winnerColor = "RED";
+                winnerName = "RED PLAYER WINS!";
+                winnerScore = redScore;
+            }
+
+            document.getElementById('winner-name').innerText = winnerName;
+            document.getElementById('winner-name').className = `text-4xl font-bold mb-2 ${winnerColor === 'BLUE' ? 'text-blue-500' : winnerColor === 'RED' ? 'text-red-500' : 'text-slate-100'}`;
+            document.getElementById('winner-final-score').innerText = `Final Score: ${winnerScore.toFixed(2).replace(/\.00$/, '')}`;
+            document.getElementById('winner-modal').classList.add('show');
+        }
+
+        function closeModal() {
+            document.getElementById('winner-modal').classList.remove('show');
+        }
+
+        function applyPenalty(player) {
+            const input = document.getElementById(`penalty-amt-${player}`);
+            const penalty = parseFloat(input.value) || 0;
+            state.scores[player] -= penalty;
+            state.history[player].push(`Penalty: -${penalty}`);
+            render();
+        }
+
+        function calculateScore(v1, v2, op) {
+            switch(op) {
+                case '+': return v1 + v2;
+                case '-': return v1 - v2;
+                case '×': return v1 * v2;
+                case '÷': return v2 === 0 ? 0 : v1 / v2; 
+                default: return v1 + v2;
+            }
+        }
+
+        function rotateBoard() {
+            state.isRotated = !state.isRotated;
+            document.getElementById('board').classList.toggle('board-rotated', state.isRotated);
+        }
+
+        /**
+         * UPDATED RESET LOGIC
+         * Requires 3 presses. Resets to 3 if no press within 3 seconds.
+         */
+        function handleReset() {
+            resetCounter--;
+            const btn = document.getElementById('reset-btn');
+            
+            if (resetTimer) clearTimeout(resetTimer);
+            
+            if (resetCounter <= 0) {
+                resetGame();
+                resetCounter = 3;
+                btn.innerText = `RESET MATCH (3)`;
+                btn.classList.remove('bg-red-600', 'text-white');
+            } else {
+                btn.innerText = `PRESS ${resetCounter} MORE TIMES`;
+                btn.classList.add('bg-red-600', 'text-white');
+                
+                resetTimer = setTimeout(() => {
+                    resetCounter = 3;
+                    btn.innerText = `RESET MATCH (3)`;
+                    btn.classList.remove('bg-red-600', 'text-white');
+                }, 3000);
+            }
+        }
+
+        function resetGame() {
+            state = { 
+                board: [], 
+                turn: 'blue', 
+                selected: null, 
+                validMoves: [], 
+                scores: { blue: 0, red: 0 }, 
+                history: { blue: [], red: [] },
+                pendingTurnCaptures: [],
+                lastFinishedEquation: "",
+                currentTurnEquation: "", 
+                currentTurnTotal: 0, 
+                moveCompleted: false, 
+                canContinueJumping: false, 
+                isRotated: state.isRotated,
+                gameOver: false
+            };
+            initBoard();
+        }
+
+        window.onload = initBoard;
+    </script>
+</body>
+</html>
